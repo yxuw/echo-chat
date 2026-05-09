@@ -1,0 +1,31 @@
+{
+  "name": "EchoChat",
+  "appid": "__UNI__ECHOCHAT",
+  "description": "A modern open-source instant messaging app.",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "app-plus": {
+    "usingComponents": true,
+    "nvueStyleCompiler": "uni-app",
+    "compilerVersion": 3,
+    "splashscreen": {
+      "alwaysShowBeforeRender": false,
+      "waiting": true,
+      "autoclose": true,
+      "delay": 0
+    },
+    "modules": {},
+    "distribute": {
+      "android": {
+        "permissions": [
+          "<uses-permission android:name=\"android.permission.INTERNET\" />",
+          "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />"
+        ]
+      }
+    }
+  },
+  "h5": {
+    "title": "EchoChat"
+  }
+}

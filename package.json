@@ -1,0 +1,39 @@
+{
+  "name": "echochat",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:mobile": "pnpm --filter @echochat/mobile dev:h5",
+    "dev:server": "pnpm --filter @echochat/server dev",
+    "build": "pnpm -r build",
+    "build:mobile": "pnpm --filter @echochat/mobile build:h5",
+    "build:server": "pnpm --filter @echochat/server build",
+    "lint": "pnpm -r lint",
+    "format": "pnpm -r format",
+    "db:up": "docker compose up -d mysql",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f mysql",
+    "prisma:generate": "pnpm --filter @echochat/server prisma:generate",
+    "prisma:migrate": "pnpm --filter @echochat/server prisma:migrate"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.3.0",
+    "typescript-eslint": "^8.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@parcel/watcher",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma",
+      "vue-demi"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+node_modules
+dist
+.output
+.vite
+.turbo
+.DS_Store
+*.log
+.env
+.env.local
+coverage
+apps/mobile/unpackage
+apps/server/generated
+apps/server/src/generated
+mysql-data
