@@ -1,80 +1,141 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { APP_NAME } from '@echochat/shared';
+import { ref } from 'vue';
+import { onShow } from '@dcloudio/uni-app';
+import type { ConversationSummary } from '@echochat/shared';
+import { authApi } from '../../services/auth';
+import { conversationsApi } from '../../services/conversations';
+import { useSessionStore } from '../../stores/session';
 
-const conversations = ref([
-  {
-    id: 'system',
-    title: '系统消息',
-    preview: '工程骨架已创建，下一步接入账号系统。',
-    time: '现在',
-    unread: 1,
-  },
-  {
-    id: 'team',
-    title: 'EchoChat 开发组',
-    preview: '后端、数据库和移动端目录已经分开管理。',
-    time: '今天',
-    unread: 0,
-  },
-]);
+const sessionStore = useSessionStore();
+const conversations = ref<ConversationSummary[]>([]);
+const targetAccount = ref('');
+const loading = ref(false);
 
-const unreadTotal = computed(() =>
-  conversations.value.reduce((total, conversation) => total + conversation.unread, 0),
-);
+async function ensureSession() {
+  sessionStore.hydrate();
+
+  if (!sessionStore.isAuthenticated) {
+    uni.reLaunch({
+      url: '/pages/auth/auth',
+    });
+    return false;
+  }
+
+  try {
+    const user = await authApi.me(sessionStore.accessToken);
+    sessionStore.user = user;
+    return true;
+  } catch {
+    sessionStore.clearSession();
+    uni.reLaunch({
+      url: '/pages/auth/auth',
+    });
+    return false;
+  }
+}
+
+async function loadConversations() {
+  if (!(await ensureSession())) {
+    return;
+  }
+
+  conversations.value = await conversationsApi.list(sessionStore.accessToken);
+}
+
+async function startDirectConversation() {
+  const account = targetAccount.value.trim();
+
+  if (!account) {
+    uni.showToast({
+      title: '请输入对方账号',
+      icon: 'none',
+    });
+    return;
+  }
+
+  loading.value = true;
+
+  try {
+    const conversation = await conversationsApi.createDirect({ account }, sessionStore.accessToken);
+    targetAccount.value = '';
+    await loadConversations();
+    openConversation(conversation);
+  } catch (error) {
+    uni.showToast({
+      title: error instanceof Error ? error.message : '无法创建会话',
+      icon: 'none',
+    });
+  } finally {
+    loading.value = false;
+  }
+}
+
+function openConversation(conversation: ConversationSummary) {
+  uni.navigateTo({
+    url: `/pages/chat/chat?conversationId=${conversation.id}&title=${encodeURIComponent(
+      conversation.title,
+    )}`,
+  });
+}
+
+function formatPreview(conversation: ConversationSummary) {
+  return conversation.lastMessage?.content.text || '还没有消息，打个招呼吧。';
+}
+
+function formatTime(value: string) {
+  const date = new Date(value);
+  return `${date.getHours().toString().padStart(2, '0')}:${date
+    .getMinutes()
+    .toString()
+    .padStart(2, '0')}`;
+}
+
+onShow(() => {
+  void loadConversations();
+});
 </script>
 
 <template>
   <view class="page">
-    <view class="header">
-      <view>
-        <text class="app-name">{{ APP_NAME }}</text>
-        <text class="subtitle">即时通讯工作台</text>
-      </view>
-      <view class="status">
-        <text class="status-dot" />
-        <text>在线</text>
-      </view>
+    <view class="starter">
+      <input
+        v-model="targetAccount"
+        class="starter-input"
+        type="text"
+        placeholder="输入邮箱或手机号开始聊天"
+        placeholder-class="placeholder"
+      />
+      <button class="starter-button" :loading="loading" :disabled="loading" @tap="startDirectConversation">
+        发起
+      </button>
     </view>
 
-    <view class="search">
-      <text class="search-icon">⌕</text>
-      <text class="search-placeholder">搜索联系人或消息</text>
-    </view>
-
-    <view class="summary">
-      <view>
-        <text class="summary-value">{{ conversations.length }}</text>
-        <text class="summary-label">会话</text>
-      </view>
-      <view>
-        <text class="summary-value">{{ unreadTotal }}</text>
-        <text class="summary-label">未读</text>
-      </view>
-      <view>
-        <text class="summary-value">MVP</text>
-        <text class="summary-label">阶段</text>
-      </view>
-    </view>
-
-    <view class="section-title">最近会话</view>
-
-    <view class="conversation-list">
-      <view v-for="item in conversations" :key="item.id" class="conversation">
+    <view v-if="conversations.length" class="conversation-list">
+      <view
+        v-for="item in conversations"
+        :key="item.id"
+        class="conversation"
+        @tap="openConversation(item)"
+      >
         <view class="avatar">
           <text>{{ item.title.slice(0, 1) }}</text>
         </view>
         <view class="conversation-main">
           <view class="conversation-top">
             <text class="conversation-title">{{ item.title }}</text>
-            <text class="conversation-time">{{ item.time }}</text>
+            <text class="conversation-time">{{ formatTime(item.updatedAt) }}</text>
           </view>
           <view class="conversation-bottom">
-            <text class="conversation-preview">{{ item.preview }}</text>
-            <text v-if="item.unread" class="badge">{{ item.unread }}</text>
+            <text class="conversation-preview">{{ formatPreview(item) }}</text>
+            <text v-if="item.unreadCount" class="badge">{{ item.unreadCount }}</text>
           </view>
         </view>
       </view>
+    </view>
+
+    <view v-else class="empty">
+      <text class="empty-title">暂无会话</text>
+      <text class="empty-desc">输入对方注册邮箱或手机号，就可以开始第一段聊天。</text>
     </view>
   </view>
 </template>
@@ -82,102 +143,47 @@ const unreadTotal = computed(() =>
 <style scoped lang="scss">
 .page {
   min-height: 100vh;
-  padding: 32rpx 28rpx;
+  padding: 24rpx;
   background: #f6f7fb;
 }
 
-.header {
+.starter {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 28rpx;
-}
-
-.app-name {
-  display: block;
-  color: #151922;
-  font-size: 44rpx;
-  font-weight: 700;
-}
-
-.subtitle {
-  display: block;
-  margin-top: 8rpx;
-  color: #687084;
-  font-size: 24rpx;
-}
-
-.status {
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-  color: #18a058;
-  font-size: 24rpx;
-}
-
-.status-dot {
-  width: 14rpx;
-  height: 14rpx;
-  border-radius: 50%;
-  background: #18a058;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  height: 88rpx;
-  padding: 0 28rpx;
-  border: 1px solid #e5e8ef;
-  border-radius: 8rpx;
-  background: #ffffff;
-}
-
-.search-icon {
-  margin-right: 16rpx;
-  color: #2377ff;
-  font-size: 34rpx;
-  line-height: 1;
-}
-
-.search-placeholder {
-  color: #8a92a6;
-  font-size: 28rpx;
-}
-
-.summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: 16rpx;
-  margin: 28rpx 0;
+  margin-bottom: 20rpx;
 }
 
-.summary > view {
-  min-height: 116rpx;
-  padding: 20rpx;
+.starter-input {
+  box-sizing: border-box;
+  flex: 1;
+  height: 84rpx;
+  padding: 0 22rpx;
   border: 1px solid #e5e8ef;
   border-radius: 8rpx;
   background: #ffffff;
-}
-
-.summary-value {
-  display: block;
   color: #151922;
-  font-size: 34rpx;
-  font-weight: 700;
+  font-size: 27rpx;
 }
 
-.summary-label {
-  display: block;
-  margin-top: 8rpx;
-  color: #687084;
-  font-size: 22rpx;
+.placeholder {
+  color: #8a92a6;
 }
 
-.section-title {
-  margin: 12rpx 0 16rpx;
-  color: #151922;
-  font-size: 30rpx;
+.starter-button {
+  width: 136rpx;
+  height: 84rpx;
+  margin: 0;
+  border-radius: 8rpx;
+  background: #2377ff;
+  color: #ffffff;
+  font-size: 28rpx;
   font-weight: 700;
+  line-height: 84rpx;
+}
+
+.starter-button::after {
+  border: 0;
 }
 
 .conversation-list {
@@ -265,5 +271,28 @@ const unreadTotal = computed(() =>
   color: #ffffff;
   font-size: 20rpx;
   font-weight: 700;
+}
+
+.empty {
+  padding: 56rpx 32rpx;
+  border: 1px solid #e5e8ef;
+  border-radius: 8rpx;
+  background: #ffffff;
+  text-align: center;
+}
+
+.empty-title {
+  display: block;
+  color: #151922;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.empty-desc {
+  display: block;
+  margin-top: 12rpx;
+  color: #687084;
+  font-size: 26rpx;
+  line-height: 1.5;
 }
 </style>

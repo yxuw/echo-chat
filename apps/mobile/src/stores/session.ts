@@ -1,10 +1,7 @@
 import { defineStore } from 'pinia';
+import type { AuthSession, SessionUser } from '@echochat/shared';
 
-type SessionUser = {
-  id: string;
-  nickname: string;
-  avatarUrl?: string;
-};
+const STORAGE_KEY = 'echochat.session';
 
 export const useSessionStore = defineStore('session', {
   state: () => ({
@@ -16,15 +13,28 @@ export const useSessionStore = defineStore('session', {
     isAuthenticated: (state) => Boolean(state.accessToken && state.user),
   },
   actions: {
-    setSession(payload: { accessToken: string; refreshToken: string; user: SessionUser }) {
+    hydrate() {
+      const session = uni.getStorageSync(STORAGE_KEY) as AuthSession | '';
+
+      if (!session) {
+        return;
+      }
+
+      this.accessToken = session.accessToken;
+      this.refreshToken = session.refreshToken;
+      this.user = session.user;
+    },
+    setSession(payload: AuthSession) {
       this.accessToken = payload.accessToken;
       this.refreshToken = payload.refreshToken;
       this.user = payload.user;
+      uni.setStorageSync(STORAGE_KEY, payload);
     },
     clearSession() {
       this.accessToken = '';
       this.refreshToken = '';
       this.user = undefined;
+      uni.removeStorageSync(STORAGE_KEY);
     },
   },
 });

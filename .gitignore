@@ -11,4 +11,5 @@ coverage
 apps/mobile/unpackage
 apps/server/generated
 apps/server/src/generated
+packages/shared/src/*.js
 mysql-data

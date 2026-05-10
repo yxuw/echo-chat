@@ -26,7 +26,9 @@ export function request<T>(url: string, options: RequestOptions = {}) {
           return;
         }
 
-        reject(new Error(`Request failed with status ${response.statusCode}`));
+        const body = response.data as { message?: string | string[] } | undefined;
+        const message = Array.isArray(body?.message) ? body.message[0] : body?.message;
+        reject(new Error(message || `Request failed with status ${response.statusCode}`));
       },
       fail: reject,
     });
