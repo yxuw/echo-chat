@@ -13,6 +13,18 @@ onShow(() => {
     });
   }
 });
+
+function openContacts() {
+  uni.navigateTo({
+    url: '/pages/contacts/contacts',
+  });
+}
+
+function openCreateGroup() {
+  uni.navigateTo({
+    url: '/pages/create-group/create-group',
+  });
+}
 </script>
 
 <template>
@@ -23,13 +35,13 @@ onShow(() => {
     </view>
 
     <view class="grid">
-      <view class="item">
+      <view class="item" @tap="openContacts">
         <text class="item-title">联系人</text>
-        <text class="item-desc">即将接入</text>
+        <text class="item-desc">管理联系人</text>
       </view>
-      <view class="item">
+      <view class="item" @tap="openCreateGroup">
         <text class="item-title">群聊</text>
-        <text class="item-desc">即将接入</text>
+        <text class="item-desc">创建群聊</text>
       </view>
       <view class="item">
         <text class="item-title">文件</text>

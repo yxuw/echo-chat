@@ -1,0 +1,8 @@
+node_modules
+dist
+apps/mobile/dist
+apps/mobile/unpackage
+apps/server/dist
+apps/server/src/generated
+packages/shared/dist
+pnpm-lock.yaml

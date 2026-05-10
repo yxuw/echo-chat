@@ -35,6 +35,12 @@ export type AuthSession = AuthTokens & {
 export type MessageContent = {
   text?: string;
   url?: string;
+  fileName?: string;
+  mimeType?: string;
+  size?: number;
+  duration?: number;
+  width?: number;
+  height?: number;
 };
 
 export type ChatMessage = {
@@ -42,7 +48,8 @@ export type ChatMessage = {
   conversationId: string;
   senderId: string;
   senderNickname: string;
-  type: 'TEXT' | 'IMAGE' | 'AUDIO' | 'SYSTEM';
+  type: 'TEXT' | 'IMAGE' | 'AUDIO' | 'FILE' | 'SYSTEM';
+  status: 'SENT' | 'REVOKED' | 'DELETED';
   content: MessageContent;
   sentAt: string;
   isMine: boolean;
@@ -62,7 +69,66 @@ export type ConversationSummary = {
   peer: ConversationPeer | null;
   lastMessage: ChatMessage | null;
   unreadCount: number;
+  pinnedAt: string | null;
+  mutedAt: string | null;
   updatedAt: string;
+};
+
+export type ConversationMemberSummary = {
+  id: string;
+  joinedAt: string;
+  role: 'OWNER' | 'ADMIN' | 'MEMBER';
+  isSelf: boolean;
+  user: ConversationPeer;
+};
+
+export type ConversationDetail = ConversationSummary & {
+  members: ConversationMemberSummary[];
+  memberCount: number;
+};
+
+export type MessagePage = {
+  items: ChatMessage[];
+  hasMore: boolean;
+  nextBeforeSentAt: string | null;
+};
+
+export type ConversationSync = {
+  conversations: ConversationSummary[];
+  serverTime: string;
+};
+
+export type ContactSummary = {
+  id: string;
+  remark: string | null;
+  createdAt: string;
+  user: ConversationPeer & {
+    email: string | null;
+    mobile: string | null;
+  };
+};
+
+export type ContactRequestSummary = {
+  id: string;
+  direction: 'INCOMING' | 'OUTGOING';
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELED';
+  message: string | null;
+  remark: string | null;
+  createdAt: string;
+  updatedAt: string;
+  handledAt: string | null;
+  user: ConversationPeer & {
+    email: string | null;
+    mobile: string | null;
+  };
+};
+
+export type UploadedAsset = {
+  url: string;
+  fileName: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
 };
 
 export type RealtimeServerMessage =
@@ -74,6 +140,10 @@ export type RealtimeServerMessage =
     }
   | {
       event: 'message.created';
+      payload: ChatMessage;
+    }
+  | {
+      event: 'message.updated';
       payload: ChatMessage;
     };
 

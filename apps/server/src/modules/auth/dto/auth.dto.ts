@@ -41,8 +41,8 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   @MaxLength(512)
-  @Matches(/^https?:\/\/.+/i, {
-    message: 'avatarUrl must be a valid http or https URL.',
+  @Matches(/^(https?:\/\/.+|\/api\/uploads\/.+)$/i, {
+    message: 'avatarUrl must be a valid http(s) URL or an uploaded asset path.',
   })
   avatarUrl?: string;
 }

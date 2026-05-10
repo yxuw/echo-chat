@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
-import type { ConversationSummary } from '@echochat/shared';
+import { onHide, onShow } from '@dcloudio/uni-app';
+import type { ChatMessage, ConversationSummary } from '@echochat/shared';
 import { authApi } from '../../services/auth';
 import { conversationsApi } from '../../services/conversations';
+import { RealtimeClient } from '../../services/realtime';
 import { useSessionStore } from '../../stores/session';
 
 const sessionStore = useSessionStore();
 const conversations = ref<ConversationSummary[]>([]);
-const targetAccount = ref('');
-const loading = ref(false);
+const lastSyncAt = ref('');
+const realtimeClient = new RealtimeClient();
 
 async function ensureSession() {
   sessionStore.hydrate();
@@ -39,47 +40,110 @@ async function loadConversations() {
     return;
   }
 
-  conversations.value = await conversationsApi.list(sessionStore.accessToken);
+  const sync = await conversationsApi.sync(sessionStore.accessToken, lastSyncAt.value || undefined);
+  mergeConversations(sync.conversations);
+  lastSyncAt.value = sync.serverTime;
 }
 
-async function startDirectConversation() {
-  const account = targetAccount.value.trim();
-
-  if (!account) {
-    uni.showToast({
-      title: '请输入对方账号',
-      icon: 'none',
-    });
+function connectRealtime() {
+  if (!sessionStore.accessToken) {
     return;
   }
 
-  loading.value = true;
+  realtimeClient.close();
+  realtimeClient.connect({
+    token: sessionStore.accessToken,
+    onOpen: () => {
+      void loadConversations();
+    },
+    onMessage: (message) => {
+      if (message.event === 'message.updated') {
+        applyIncomingMessage(message.payload);
+        return;
+      }
 
-  try {
-    const conversation = await conversationsApi.createDirect({ account }, sessionStore.accessToken);
-    targetAccount.value = '';
-    await loadConversations();
-    openConversation(conversation);
-  } catch (error) {
-    uni.showToast({
-      title: error instanceof Error ? error.message : '无法创建会话',
-      icon: 'none',
-    });
-  } finally {
-    loading.value = false;
+      if (message.event !== 'message.created') {
+        return;
+      }
+
+      applyIncomingMessage(message.payload);
+    },
+  });
+}
+
+function mergeConversations(nextConversations: ConversationSummary[]) {
+  const conversationMap = new Map(conversations.value.map((item) => [item.id, item]));
+
+  for (const conversation of nextConversations) {
+    conversationMap.set(conversation.id, conversation);
   }
+
+  conversations.value = sortConversations(Array.from(conversationMap.values()));
+}
+
+function applyIncomingMessage(message: ChatMessage) {
+  const index = conversations.value.findIndex((item) => item.id === message.conversationId);
+
+  if (index === -1) {
+    void loadConversations();
+    return;
+  }
+
+  const conversation = conversations.value[index];
+  conversations.value.splice(index, 1, {
+    ...conversation,
+    lastMessage: message,
+    unreadCount: conversation.unreadCount + (message.isMine || conversation.mutedAt ? 0 : 1),
+    updatedAt: message.sentAt,
+  });
+  conversations.value = sortConversations(conversations.value);
+}
+
+function sortConversations(items: ConversationSummary[]) {
+  return [...items].sort((a, b) => {
+    const pinnedDiff = Number(Boolean(b.pinnedAt)) - Number(Boolean(a.pinnedAt));
+
+    if (pinnedDiff !== 0) {
+      return pinnedDiff;
+    }
+
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
 }
 
 function openConversation(conversation: ConversationSummary) {
+  conversation.unreadCount = 0;
   uni.navigateTo({
     url: `/pages/chat/chat?conversationId=${conversation.id}&title=${encodeURIComponent(
       conversation.title,
-    )}`,
+    )}&type=${conversation.type}`,
   });
 }
 
 function formatPreview(conversation: ConversationSummary) {
-  return conversation.lastMessage?.content.text || '还没有消息，打个招呼吧。';
+  const message = conversation.lastMessage;
+
+  if (!message) {
+    return '还没有消息，打个招呼吧。';
+  }
+
+  if (message.status === 'REVOKED') {
+    return '消息已撤回';
+  }
+
+  if (message.type === 'IMAGE') {
+    return '[图片]';
+  }
+
+  if (message.type === 'AUDIO') {
+    return '[语音]';
+  }
+
+  if (message.type === 'FILE') {
+    return `[文件] ${message.content.fileName || ''}`.trim();
+  }
+
+  return message.content.text || '还没有消息，打个招呼吧。';
 }
 
 function formatTime(value: string) {
@@ -91,25 +155,16 @@ function formatTime(value: string) {
 }
 
 onShow(() => {
-  void loadConversations();
+  void loadConversations().then(() => connectRealtime());
+});
+
+onHide(() => {
+  realtimeClient.close();
 });
 </script>
 
 <template>
   <view class="page">
-    <view class="starter">
-      <input
-        v-model="targetAccount"
-        class="starter-input"
-        type="text"
-        placeholder="输入邮箱或手机号开始聊天"
-        placeholder-class="placeholder"
-      />
-      <button class="starter-button" :loading="loading" :disabled="loading" @tap="startDirectConversation">
-        发起
-      </button>
-    </view>
-
     <view v-if="conversations.length" class="conversation-list">
       <view
         v-for="item in conversations"
@@ -122,7 +177,11 @@ onShow(() => {
         </view>
         <view class="conversation-main">
           <view class="conversation-top">
-            <text class="conversation-title">{{ item.title }}</text>
+            <view class="title-line">
+              <text v-if="item.pinnedAt" class="tag">置顶</text>
+              <text v-if="item.mutedAt" class="tag muted-tag">免扰</text>
+              <text class="conversation-title">{{ item.title }}</text>
+            </view>
             <text class="conversation-time">{{ formatTime(item.updatedAt) }}</text>
           </view>
           <view class="conversation-bottom">
@@ -145,45 +204,6 @@ onShow(() => {
   min-height: 100vh;
   padding: 24rpx;
   background: #f6f7fb;
-}
-
-.starter {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  margin-bottom: 20rpx;
-}
-
-.starter-input {
-  box-sizing: border-box;
-  flex: 1;
-  height: 84rpx;
-  padding: 0 22rpx;
-  border: 1px solid #e5e8ef;
-  border-radius: 8rpx;
-  background: #ffffff;
-  color: #151922;
-  font-size: 27rpx;
-}
-
-.placeholder {
-  color: #8a92a6;
-}
-
-.starter-button {
-  width: 136rpx;
-  height: 84rpx;
-  margin: 0;
-  border-radius: 8rpx;
-  background: #2377ff;
-  color: #ffffff;
-  font-size: 28rpx;
-  font-weight: 700;
-  line-height: 84rpx;
-}
-
-.starter-button::after {
-  border: 0;
 }
 
 .conversation-list {
@@ -240,6 +260,28 @@ onShow(() => {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.title-line {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+}
+
+.tag {
+  flex: 0 0 auto;
+  margin-right: 8rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: #eef4ff;
+  color: #2377ff;
+  font-size: 20rpx;
+}
+
+.muted-tag {
+  background: #f1f3f7;
+  color: #687084;
 }
 
 .conversation-time {

@@ -9,5 +9,6 @@ import { ConversationsService } from './conversations.service.js';
   imports: [AuthModule, RealtimeModule],
   controllers: [ConversationsController],
   providers: [ConversationsService, JwtAuthGuard],
+  exports: [ConversationsService],
 })
 export class ConversationsModule {}

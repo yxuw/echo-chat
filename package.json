@@ -4,9 +4,9 @@
   "private": true,
   "packageManager": "pnpm@10.33.2",
   "scripts": {
-    "dev": "pnpm -r --parallel dev",
-    "dev:mobile": "pnpm --filter @echochat/mobile dev:h5",
-    "dev:server": "pnpm --filter @echochat/server dev",
+    "dev": "pnpm --filter @echochat/shared build && pnpm -r --parallel dev",
+    "dev:mobile": "pnpm --filter @echochat/shared build && pnpm --filter @echochat/mobile dev:h5",
+    "dev:server": "pnpm --filter @echochat/shared build && pnpm --filter @echochat/server dev",
     "build": "pnpm -r build",
     "build:mobile": "pnpm --filter @echochat/mobile build:h5",
     "build:server": "pnpm --filter @echochat/server build",
@@ -22,8 +22,11 @@
     "@eslint/js": "^9.0.0",
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-vue": "^10.0.0",
+    "globals": "^15.0.0",
     "prettier": "^3.3.0",
-    "typescript-eslint": "^8.0.0"
+    "typescript-eslint": "^8.0.0",
+    "vue-eslint-parser": "^10.0.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

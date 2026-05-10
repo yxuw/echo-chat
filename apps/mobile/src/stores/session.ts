@@ -30,6 +30,21 @@ export const useSessionStore = defineStore('session', {
       this.user = payload.user;
       uni.setStorageSync(STORAGE_KEY, payload);
     },
+    updateUser(user: SessionUser) {
+      this.user = user;
+
+      if (!this.accessToken || !this.refreshToken) {
+        return;
+      }
+
+      const current = uni.getStorageSync(STORAGE_KEY) as AuthSession | '';
+      uni.setStorageSync(STORAGE_KEY, {
+        accessToken: this.accessToken,
+        refreshToken: this.refreshToken,
+        expiresIn: current ? current.expiresIn : 0,
+        user,
+      } satisfies AuthSession);
+    },
     clearSession() {
       this.accessToken = '';
       this.refreshToken = '';

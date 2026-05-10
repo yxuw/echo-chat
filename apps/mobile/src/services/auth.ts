@@ -7,6 +7,11 @@ export type AuthPayload = {
   nickname?: string;
 };
 
+export type UpdateProfilePayload = {
+  nickname?: string;
+  avatarUrl?: string;
+};
+
 export const authApi = {
   register: (payload: AuthPayload) => http.post<AuthSession>('/auth/register', payload),
   login: (payload: Omit<AuthPayload, 'nickname'>) => http.post<AuthSession>('/auth/login', payload),
@@ -23,4 +28,6 @@ export const authApi = {
       accessToken,
     ),
   me: (accessToken: string) => http.get<SessionUser>('/users/me', accessToken),
+  updateMe: (payload: UpdateProfilePayload, accessToken: string) =>
+    http.patch<SessionUser>('/users/me', payload, accessToken),
 };

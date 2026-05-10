@@ -15,6 +15,10 @@ type ServerMessage =
       payload: ChatMessage;
     }
   | {
+      event: 'message.updated';
+      payload: ChatMessage;
+    }
+  | {
       event: 'connected';
       payload: {
         userId: string;
@@ -68,6 +72,15 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
     for (const userId of userIds) {
       this.sendToUser(userId, {
         event: 'message.created',
+        payload: message,
+      });
+    }
+  }
+
+  emitMessageUpdated(userIds: string[], message: ChatMessage) {
+    for (const userId of userIds) {
+      this.sendToUser(userId, {
+        event: 'message.updated',
         payload: message,
       });
     }

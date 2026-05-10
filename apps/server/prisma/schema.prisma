@@ -27,6 +27,7 @@ enum MessageType {
   TEXT
   IMAGE
   AUDIO
+  FILE
   SYSTEM
 }
 
@@ -36,92 +37,156 @@ enum MessageStatus {
   DELETED
 }
 
+enum ContactRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELED
+}
+
+enum ConversationRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
 model User {
-  id              String               @id @default(cuid())
-  mobile          String?              @unique
-  email           String?              @unique
-  passwordHash    String
-  nickname        String
-  avatarUrl       String?
-  status          UserStatus           @default(ACTIVE)
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
-  devices         Device[]
-  refreshTokens   RefreshToken[]
-  memberships     ConversationMember[]
-  messages        Message[]            @relation("MessageSender")
-  messageReceipts MessageReceipt[]
-  readStates      ConversationReadState[]
+  id                      String                  @id @default(cuid())
+  mobile                  String?                 @unique
+  email                   String?                 @unique
+  passwordHash            String
+  nickname                String
+  avatarUrl               String?
+  status                  UserStatus              @default(ACTIVE)
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+  devices                 Device[]
+  refreshTokens           RefreshToken[]
+  memberships             ConversationMember[]
+  contacts                Contact[]               @relation("ContactOwner")
+  contactedBy             Contact[]               @relation("ContactTarget")
+  sentContactRequests     ContactRequest[]        @relation("ContactRequestSender")
+  receivedContactRequests ContactRequest[]        @relation("ContactRequestReceiver")
+  messages                Message[]               @relation("MessageSender")
+  messageReceipts         MessageReceipt[]
+  messageDeletions        MessageDeletion[]
+  readStates              ConversationReadState[]
+}
+
+model Contact {
+  id        String   @id @default(cuid())
+  ownerId   String
+  targetId  String
+  remark    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  owner     User     @relation("ContactOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  target    User     @relation("ContactTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, targetId])
+  @@index([targetId])
+}
+
+model ContactRequest {
+  id          String               @id @default(cuid())
+  requesterId String
+  receiverId  String
+  message     String?
+  remark      String?
+  status      ContactRequestStatus @default(PENDING)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  handledAt   DateTime?
+  requester   User                 @relation("ContactRequestSender", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiver    User                 @relation("ContactRequestReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([requesterId, status])
+  @@index([receiverId, status])
 }
 
 model Device {
-  id            String         @id @default(cuid())
-  userId        String
-  platform      DevicePlatform
-  deviceName    String?
-  pushToken     String?
-  lastActiveAt  DateTime?
-  createdAt     DateTime       @default(now())
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String         @id @default(cuid())
+  userId       String
+  platform     DevicePlatform
+  deviceName   String?
+  pushToken    String?
+  lastActiveAt DateTime?
+  createdAt    DateTime       @default(now())
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
 
 model RefreshToken {
-  id          String    @id @default(cuid())
-  userId      String
-  tokenHash   String    @unique
-  expiresAt   DateTime
-  revokedAt   DateTime?
-  createdAt   DateTime  @default(now())
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
 
 model Conversation {
-  id            String                  @id @default(cuid())
-  type          ConversationType
-  title         String?
-  avatarUrl     String?
-  createdAt     DateTime                @default(now())
-  updatedAt     DateTime                @updatedAt
-  members       ConversationMember[]
-  messages      Message[]
-  readStates    ConversationReadState[]
+  id         String                  @id @default(cuid())
+  type       ConversationType
+  title      String?
+  avatarUrl  String?
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+  members    ConversationMember[]
+  messages   Message[]
+  readStates ConversationReadState[]
 }
 
 model ConversationMember {
-  id              String        @id @default(cuid())
-  conversationId  String
-  userId          String
-  alias           String?
-  joinedAt        DateTime      @default(now())
-  mutedAt         DateTime?
-  leftAt          DateTime?
-  conversation    Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String           @id @default(cuid())
+  conversationId String
+  userId         String
+  role           ConversationRole @default(MEMBER)
+  alias          String?
+  joinedAt       DateTime         @default(now())
+  pinnedAt       DateTime?
+  mutedAt        DateTime?
+  leftAt         DateTime?
+  conversation   Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([conversationId, userId])
   @@index([userId])
 }
 
 model Message {
-  id              String         @id @default(cuid())
+  id              String            @id @default(cuid())
   conversationId  String
   senderId        String
   clientMessageId String?
-  type            MessageType    @default(TEXT)
+  type            MessageType       @default(TEXT)
   content         Json
-  status          MessageStatus  @default(SENT)
-  sentAt          DateTime       @default(now())
-  createdAt       DateTime       @default(now())
-  conversation    Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender          User           @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  status          MessageStatus     @default(SENT)
+  sentAt          DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+  conversation    Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender          User              @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
   receipts        MessageReceipt[]
+  deletions       MessageDeletion[]
 
   @@unique([senderId, clientMessageId])
   @@index([conversationId, sentAt])
+}
+
+model MessageDeletion {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  deletedAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([userId])
 }
 
 model MessageReceipt {
@@ -138,14 +203,14 @@ model MessageReceipt {
 }
 
 model ConversationReadState {
-  id              String        @id @default(cuid())
-  conversationId  String
-  userId          String
-  lastReadAt      DateTime?
+  id                String       @id @default(cuid())
+  conversationId    String
+  userId            String
+  lastReadAt        DateTime?
   lastReadMessageId String?
-  updatedAt       DateTime      @updatedAt
-  conversation    Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt         DateTime     @updatedAt
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([conversationId, userId])
   @@index([userId])

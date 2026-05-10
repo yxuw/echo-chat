@@ -9,9 +9,6 @@
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
-    "paths": {
-      "@echochat/shared": ["packages/shared/src"]
-    }
+    "ignoreDeprecations": "6.0"
   }
 }
